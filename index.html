@@ -1,0 +1,1565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Starlight — Natural Sky Observatory</title>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        /* UI Overlay */
+        #ui-container {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 340px;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        #controls {
+            background: rgba(8, 8, 12, 0.9);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            padding: 20px;
+            border-radius: 12px;
+            color: #e0e0e0;
+            backdrop-filter: blur(16px);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+            pointer-events: auto;
+            transition: opacity 0.3s;
+            max-height: 90vh;
+            overflow-y: auto;
+            scrollbar-width: thin;
+            scrollbar-color: #444 #222;
+        }
+
+        #controls::-webkit-scrollbar { width: 6px; }
+        #controls::-webkit-scrollbar-track { background: #222; }
+        #controls::-webkit-scrollbar-thumb { background: #444; border-radius: 3px; }
+
+        .header-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #333;
+            padding-bottom: 10px;
+            margin-bottom: 15px;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        #settings-content {
+            overflow: hidden;
+            transition: max-height 0.5s ease-in-out, opacity 0.4s ease;
+            max-height: 2000px; 
+            opacity: 1;
+        }
+
+        #settings-content.collapsed {
+            max-height: 0;
+            opacity: 0;
+            margin: 0;
+        }
+
+        .header-row .fa-chevron-down { transition: transform 0.3s ease; }
+        .header-row .rotated { transform: rotate(-180deg); }
+
+        h1 {
+            font-size: 14px;
+            margin: 0;
+            font-weight: 600;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+            color: #fff;
+        }
+
+        #lock-btn {
+            background: none;
+            border: none;
+            color: #aaa;
+            cursor: pointer;
+            font-size: 18px;
+            transition: color 0.2s;
+            padding: 5px;
+        }
+        
+        #lock-btn:hover { color: #fff; }
+        #lock-btn.locked { color: #ff4444; }
+
+        .control-group {
+            margin-bottom: 16px;
+            position: relative;
+        }
+
+        .control-group label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+            margin-bottom: 6px;
+            color: #889;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-weight: 600;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            background: transparent;
+            -webkit-appearance: none;
+            cursor: pointer;
+        }
+
+        input[type="range"]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            background: #333;
+            border-radius: 2px;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 14px;
+            width: 14px;
+            border-radius: 50%;
+            background: #fff;
+            margin-top: -5px;
+            box-shadow: 0 0 8px rgba(255, 255, 255, 0.8);
+            transition: transform 0.1s;
+        }
+
+        input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.2); }
+
+        input[type="text"] {
+            width: 100%;
+            background: rgba(0,0,0,0.3);
+            border: 1px solid #444;
+            color: white;
+            padding: 8px;
+            border-radius: 4px;
+            font-family: monospace;
+            box-sizing: border-box;
+        }
+
+        input:focus { outline: none; border-color: #888; }
+
+        .value-display { color: #4fc3f7; font-family: monospace; }
+
+        .section-title {
+            font-size: 10px;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin: 25px 0 10px 0;
+            border-bottom: 1px solid #222;
+            padding-bottom: 2px;
+            font-weight: bold;
+        }
+
+        #fps {
+            position: absolute;
+            bottom: 10px;
+            left: 15px;
+            color: #666;
+            font-family: monospace;
+            font-size: 11px;
+            pointer-events: none;
+            text-shadow: 1px 1px 2px black;
+        }
+    </style>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+
+    <div id="ui-container">
+        <div id="controls">
+            <div class="header-row" id="settings-header">
+                <h1>Settings <i class="fas fa-chevron-down" style="font-size: 0.8em; margin-left: 8px;"></i></h1>
+                <button id="lock-btn" title="Lock Settings"><i class="fas fa-lock-open"></i></button>
+            </div>
+
+            <div id="settings-content">
+                <div class="control-group">
+                    <label>Universe Seed</label>
+                    <input type="text" id="seed" value="CosmicVoyage2025">
+                </div>
+
+                <div class="section-title">Celestial Mechanics</div>
+                
+                <div class="control-group">
+                    <label>Rotation Speed <span id="val-speed" class="value-display">-0.0001</span></label>
+                    <input type="range" id="speed" min="-0.002" max="0.002" step="0.00001" value="-0.0001">
+                </div>
+
+                <div class="control-group">
+                    <label>Celestial Latitude <span id="val-lat" class="value-display">-47°</span></label>
+                    <input type="range" id="latitude" min="-90" max="90" step="1" value="-47">
+                </div>
+
+                <div class="section-title">Star Field</div>
+
+                <div class="control-group">
+                    <label>Star Density <span id="val-density" class="value-display">Massive</span></label>
+                    <input type="range" id="density" min="1" max="50" step="1" value="3">
+                </div>
+                
+                <div class="control-group">
+                    <label>Clustering (Noise) <span id="val-cluster" class="value-display">High</span></label>
+                    <input type="range" id="cluster" min="0" max="1" step="0.05" value="0.6">
+                </div>
+
+                <div class="section-title">Atmosphere & Light</div>
+
+                <div class="control-group">
+                    <label>Sky Hue Shift <span id="val-hue" class="value-display">Auto</span></label>
+                    <input type="range" id="sky-hue" min="-1" max="360" step="1" value="-1">
+                </div>
+
+                <div class="control-group">
+                    <label>Atmosphere Density <span id="val-glow" class="value-display">100%</span></label>
+                    <input type="range" id="glow" min="0" max="1.5" step="0.05" value="1.0">
+                </div>
+
+                <div class="section-title">Landscape</div>
+
+                <div class="control-group">
+                    <label>Tree Density <span id="val-trees" class="value-display">Normal</span></label>
+                    <input type="range" id="tree-density" min="0" max="2" step="0.1" value="0.8">
+                </div>
+
+                <div class="section-title">Planetary System</div>
+
+                <div class="control-group">
+                    <label>Max Planets <span id="val-pcount" class="value-display">Auto</span></label>
+                    <input type="range" id="p-count" min="-1" max="3" step="1" value="-1">
+                </div>
+
+                <div class="control-group">
+                    <label>Planet Variance <span id="val-pvar" class="value-display">High</span></label>
+                    <input type="range" id="p-var" min="0" max="1" step="0.1" value="0.8">
+                </div>
+                
+                <div class="section-title">Solar System</div>
+                 <div class="control-group">
+                    <label>Sun Intensity <span id="val-sun" class="value-display">Auto</span></label>
+                    <input type="range" id="sun-intensity" min="-1" max="1" step="0.1" value="-1">
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <div id="fps">FPS: 60</div>
+    <canvas id="skyCanvas"></canvas>
+
+    <script>
+        // --- UTILITIES ---
+
+        class SeededRandom {
+            constructor(seed) { this.reset(seed); }
+            hashString(str) {
+                let h = 1779033703 ^ str.length;
+                for (let i = 0; i < str.length; i++) {
+                    h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
+                    h = h << 13 | h >>> 19;
+                }
+                return function() {
+                    h = Math.imul(h ^ (h >>> 16), 2246822507);
+                    h = Math.imul(h ^ (h >>> 13), 3266489909);
+                    return (h >>> 0) / 4294967296;
+                };
+            }
+            reset(seed) { this.randomFunc = this.hashString(seed.toString()); }
+            next() { return this.randomFunc(); }
+            range(min, max) { return min + this.next() * (max - min); }
+            
+            // Simple 2D Noise approximation for Star Clustering (Perlin-ish)
+            noise(x, y) {
+                const floorX = Math.floor(x);
+                const floorY = Math.floor(y);
+                const s = Math.sin(floorX * 12.9898 + floorY * 78.233) * 43758.5453123;
+                return s - Math.floor(s);
+            }
+        }
+
+        // --- RENDERERS ---
+
+        class PlanetRenderer {
+            constructor() {
+                this.tempCanvas = document.createElement('canvas');
+                this.tempCtx = this.tempCanvas.getContext('2d');
+            }
+
+            generate(config, rng) {
+                const radius = Math.max(12, Math.round(config.radius));
+                const size = Math.ceil(radius * 4.8);
+                const cx = size / 2, cy = size / 2;
+                const canvas = document.createElement('canvas');
+                canvas.width = canvas.height = size;
+                const ctx = canvas.getContext('2d');
+                const glow = ctx.createRadialGradient(cx, cy, radius * .77, cx, cy, radius * 1.54);
+                glow.addColorStop(0, 'rgba(100,160,220,0.14)');
+                glow.addColorStop(.65, 'rgba(79,144,217,0.085)');
+                glow.addColorStop(1, 'rgba(35,75,145,0)');
+                ctx.fillStyle = glow; ctx.fillRect(0,0,size,size);
+                if (config.hasRings) this.drawRings(ctx,cx,cy,radius,config.ringColor,rng,true);
+                const diameter = radius * 2;
+                const surface = ctx.createImageData(diameter,diameter);
+                const pixels = surface.data;
+                const seed = rng.range(0,10000), cloudy = config.type === 'rocky';
+                const terrestrial = cloudy && rng.next() > .52;
+                const hue = cloudy ? rng.range(172,230) : rng.range(24,48);
+                const variation = rng.range(0,6.28);
+                const noise = (x,y) => {
+                    const ix = Math.floor(x), iy = Math.floor(y), fx=x-ix, fy=y-iy;
+                    const u=fx*fx*(3-2*fx), v=fy*fy*(3-2*fy);
+                    const hash=(a,b)=>{const z=Math.sin(a*127.1+b*311.7+seed)*43758.5453123;return z-Math.floor(z)};
+                    const a=hash(ix,iy), b=hash(ix+1,iy), c=hash(ix,iy+1), d=hash(ix+1,iy+1);
+                    return (a+(b-a)*u)*(1-v)+(c+(d-c)*u)*v;
+                };
+                for(let y=0;y<diameter;y++) for(let x=0;x<diameter;x++) {
+                    const nx=(x+0.5-radius)/radius, ny=(y+0.5-radius)/radius;
+                    const rr=nx*nx+ny*ny; if(rr>=1) continue;
+                    const nz=Math.sqrt(1-rr), lon=Math.atan2(nx,nz), lat=Math.asin(ny);
+                    const u=lon*2.3, v=lat*2.3;
+                    const n1=noise(u*1.5+10,v*1.5+11), n2=noise(u*5+20,v*5+17), n3=noise(u*15+5,v*15+3);
+                    let r,g,b;
+                    if(cloudy) {
+                        const continent=noise(u*2.5+8,v*2.5+2)*.66+n2*.34;
+                        const sea=continent < .50;
+                        const cloud=noise(u*10+19,v*7+11)*.55+noise(u*21+6,v*18+4)*.45;
+                        if(terrestrial) {
+                            if(sea) {r=9+n3*13;g=29+n2*27;b=52+n1*33;}
+                            else {r=49+n2*42;g=59+n1*42;b=40+n3*28;}
+                            if(Math.abs(lat)>1.15){r=149;g=169;b=183;}
+                            if(cloud>.70){const c=Math.min(.76,(cloud-.70)*3);r=r*(1-c)+204*c;g=g*(1-c)+216*c;b=b*(1-c)+228*c;}
+                        } else {
+                            const rock=.5*n1+.35*n2+.15*n3;
+                            r=97+rock*83;g=76+rock*66;b=70+rock*54;
+                            if(continent>.65){r+=16;g+=12;b+=9;}
+                            if(cloud>.77){r+=8;g+=8;b+=9;}
+                        }
+                    } else {
+                        const turbulence=Math.sin(lat*27+Math.sin(u*2+variation)*2.1+n2*4+n3*.75);
+                        const bands=Math.sin(lat*56+n1*7+variation)*.21+turbulence*.43+n2*.55;
+                        const storm=Math.exp(-((lon-.65)**2/.05+(lat-.2)**2/.015))*.65;
+                        r=164+bands*75+storm*40;g=117+bands*65+storm*30;b=92+bands*54+storm*20;
+                        const mist=Math.max(0,n3-.63)*80;r+=mist;g+=mist;b+=mist;
+                    }
+                    // Directional solar illumination, ambient bounce and realistic limb falloff.
+                    const light=Math.max(0,nx*(-.55)+ny*(-.20)+nz*.82);
+                    const shade=.14+.86*Math.pow(light,.85);
+                    const limb=Math.pow(nz,.23);
+                    const i=(y*diameter+x)*4;
+                    pixels[i]=Math.min(255,r*shade*limb+8);
+                    pixels[i+1]=Math.min(255,g*shade*limb+9);
+                    pixels[i+2]=Math.min(255,b*shade*limb+15);
+                    pixels[i+3]=Math.min(255,Math.max(0,(1-rr)*radius*2.3)*255);
+                }
+                const disk=document.createElement('canvas');disk.width=disk.height=diameter;
+                disk.getContext('2d').putImageData(surface,0,0);
+                ctx.drawImage(disk,cx-radius,cy-radius);
+                const rim=ctx.createRadialGradient(cx-radius*.24,cy-radius*.3,radius*.63,cx,cy,radius*1.04);
+                rim.addColorStop(0,'rgba(0,0,0,0)');
+                rim.addColorStop(.87,'rgba(0,0,0,0)');
+                rim.addColorStop(.97,cloudy?'rgba(90,170,220,.12)':'rgba(245,206,156,.12)');
+                rim.addColorStop(1,'rgba(0,0,0,0)');
+                ctx.fillStyle=rim;ctx.beginPath();ctx.arc(cx,cy,radius*1.04,0,Math.PI*2);ctx.fill();
+                if(config.hasRings) this.drawRings(ctx,cx,cy,radius,config.ringColor,rng,false);
+                return canvas;
+            }
+
+            drawRings(ctx, cx, cy, radius, color, rng, behind) {
+                ctx.save();ctx.translate(cx,cy);ctx.rotate(-.23);ctx.scale(1,.34);
+                const inner=radius*1.23, outer=radius*2.03;
+                ctx.beginPath();
+                if(behind){ctx.rect(-outer-2,-outer-2,outer*2+4,outer+2);ctx.clip();}
+                else {ctx.rect(-outer-2,0,outer*2+4,outer+2);ctx.clip();}
+                for(let j=0;j<165;j++){
+                    const t=j/165, rad=inner+(outer-inner)*t;
+                    const gap=Math.sin(t*81)*.5+.5;
+                    const alpha=(.045+.17*gap)*(t>.04&&t<.96?1:.3);
+                    ctx.strokeStyle=`rgba(${170+Math.floor(60*gap)},${150+Math.floor(63*gap)},${130+Math.floor(82*gap)},${alpha})`;
+                    ctx.lineWidth=.75+gap*.9;ctx.beginPath();ctx.arc(0,0,rad,0,Math.PI*2);ctx.stroke();
+                }
+                ctx.restore();
+            }
+
+            
+        }
+
+        // --- ENGINE ---
+
+        class CelestialEngine {
+            constructor() {
+                this.canvas = document.getElementById('skyCanvas');
+                this.ctx = this.canvas.getContext('2d', { alpha: false });
+                this.width = window.innerWidth;
+                this.height = window.innerHeight;
+                
+                // Memory buffers
+                this.maxStars = 600000;
+                this.starData = new Float32Array(this.maxStars * 5); // x,y,z,theta,size
+                this.starColors = new Uint32Array(this.maxStars);
+                this.activeStars = 0;
+                
+                this.shootingStars = [];
+                this.landscapeCanvas = document.createElement('canvas');
+                this.planets = []; // Array of {pos, image, size}
+                this.sun = null;   // {type, color, brightness, pos, radius}
+                this.blackHole = { x: 0, y: 0, targetX: 0, targetY: 0, strength: 0, active: false };
+                this.lensingCanvas = document.createElement('canvas');
+                this.lensingCtx = this.lensingCanvas.getContext('2d');
+                this.canvas.addEventListener('pointermove', e => {
+                    this.blackHole.targetX = e.clientX;
+                    this.blackHole.targetY = e.clientY;
+                    if (!this.blackHole.active && this.blackHole.strength < .02) {
+                        this.blackHole.x = e.clientX;
+                        this.blackHole.y = e.clientY;
+                    }
+                    this.blackHole.active = true;
+                });
+                this.canvas.addEventListener('pointerleave', () => this.blackHole.active = false);
+                window.addEventListener('blur', () => this.blackHole.active = false);
+                
+                this.rng = new SeededRandom("CosmicVoyage2025");
+                this.planetRenderer = new PlanetRenderer();
+
+                this.config = {
+                    seed: "CosmicVoyage2025",
+                    rotationSpeed: -0.0001,
+                    starDensityMult: 3,
+                    clusterFactor: 0.6,
+                    poleY: this.height * 0.3,
+                    poleX: this.width / 2,
+                    glowIntensity: 1.0,
+                    cometChance: 0.005,
+                    locked: false,
+                    skyHue: -1, // -1 = Auto
+                    maxPlanets: -1, // -1 = Auto
+                    planetVar: 0.8,
+                    sunIntensityOverride: -1,
+                    treeDensity: 0.8 // Default tree density
+                };
+
+                this.ui = this.bindUI();
+                this.resize();
+                window.addEventListener('resize', () => this.resize());
+                
+                this.regenerateUniverse();
+                
+                this.lastTime = 0;
+                this.fpsDisplay = document.getElementById('fps');
+                this.animate = this.animate.bind(this);
+                requestAnimationFrame(this.animate);
+            }
+
+            bindUI() {
+                const els = {
+                    seed: document.getElementById('seed'),
+                    speed: document.getElementById('speed'),
+                    density: document.getElementById('density'),
+                    cluster: document.getElementById('cluster'),
+                    lat: document.getElementById('latitude'),
+                    glow: document.getElementById('glow'),
+                    skyHue: document.getElementById('sky-hue'),
+                    pCount: document.getElementById('p-count'),
+                    pVar: document.getElementById('p-var'),
+                    sun: document.getElementById('sun-intensity'),
+                    treeDen: document.getElementById('tree-density'),
+                    lock: document.getElementById('lock-btn'),
+                    header: document.getElementById('settings-header'),
+                    content: document.getElementById('settings-content'),
+                    arrow: document.querySelector('.fa-chevron-down'),
+                    vals: {
+                        speed: document.getElementById('val-speed'),
+                        density: document.getElementById('val-density'),
+                        lat: document.getElementById('val-lat'),
+                        cluster: document.getElementById('val-cluster'),
+                        hue: document.getElementById('val-hue'),
+                        pCount: document.getElementById('val-pcount'),
+                        sun: document.getElementById('val-sun'),
+                        treeDen: document.getElementById('val-trees')
+                    }
+                };
+
+                // Toggle Panel
+                els.header.addEventListener('click', (e) => {
+                    if(e.target.closest('#lock-btn')) return;
+                    els.content.classList.toggle('collapsed');
+                    els.arrow.classList.toggle('rotated');
+                });
+
+                // Lock
+                els.lock.addEventListener('click', () => {
+                    this.config.locked = !this.config.locked;
+                    els.lock.classList.toggle('locked');
+                    const icon = els.lock.querySelector('i');
+                    icon.className = this.config.locked ? 'fas fa-lock' : 'fas fa-lock-open';
+                    document.querySelectorAll('input').forEach(i => {
+                        if(i !== els.seed) i.disabled = this.config.locked;
+                    });
+                });
+
+                // Inputs
+                const link = (el, confKey, display, format) => {
+                    el.addEventListener('input', (e) => {
+                        let val = parseFloat(e.target.value);
+                        this.config[confKey] = val;
+                        if(display) display.innerText = format ? format(val) : val;
+                        
+                        // Triggers for regeneration
+                        if(['seed', 'starDensityMult', 'clusterFactor', 'skyHue', 'maxPlanets', 'planetVar', 'sunIntensityOverride', 'treeDensity'].includes(confKey)) {
+                            if(confKey === 'starDensityMult' || confKey === 'clusterFactor') this.initStars();
+                            else this.regenerateUniverse();
+                        }
+                        if(confKey === 'poleY') {} // handled in render or resize
+                    });
+                };
+
+                link(els.speed, 'rotationSpeed', els.vals.speed, v => v.toFixed(5));
+                link(els.density, 'starDensityMult', els.vals.density, v => `Massive x${Math.ceil(v/3)}`);
+                link(els.cluster, 'clusterFactor', els.vals.cluster, v => Math.round(v*100)+'%');
+                link(els.skyHue, 'skyHue', els.vals.hue, v => v === -1 ? "Auto" : v + "°");
+                link(els.pCount, 'maxPlanets', els.vals.pCount, v => v === -1 ? "Auto" : v);
+                link(els.sun, 'sunIntensityOverride', els.vals.sun, v => v === -1 ? "Auto" : Math.round(v*100)+"%");
+                link(els.pVar, 'planetVar', null, v => v);
+                link(els.glow, 'glowIntensity', document.getElementById('val-glow'), v => Math.round(v*100)+'%');
+                link(els.treeDen, 'treeDensity', els.vals.treeDen, v => v > 1.5 ? "Dense" : (v > 0.5 ? "Normal" : "Sparse"));
+                
+                els.lat.addEventListener('input', e => {
+                    const val = parseInt(e.target.value);
+                    this.config.poleY = (this.height * 0.8) - ((val + 90) / 180) * (this.height * 1.5);
+                    els.vals.lat.innerText = val + "°";
+                });
+                
+                els.seed.addEventListener('change', e => {
+                    this.config.seed = e.target.value;
+                    this.regenerateUniverse();
+                });
+
+                return els;
+            }
+
+            resize() {
+                this.width = window.innerWidth;
+                this.height = window.innerHeight;
+                this.canvas.width = this.width;
+                this.canvas.height = this.height;
+                this.lensingCanvas.width = this.width;
+                this.lensingCanvas.height = this.height;
+                this.config.poleX = this.width / 2;
+                // Re-calc poleY based on current slider
+                const lat = parseInt(this.ui.lat.value);
+                this.config.poleY = (this.height * 0.8) - ((lat + 90) / 180) * (this.height * 1.5);
+                this.generateLandscape();
+            }
+
+            regenerateUniverse() {
+                this.rng.reset(this.config.seed);
+                this.planets = [];
+                this.sun = null;
+
+                // 1. Generate Sky Palette
+                this.generateSkyPalette();
+
+                // 2. Generate Sun
+                this.generateSun();
+
+                // 3. Generate Planets
+                this.generatePlanets();
+
+                // 4. Generate Stars
+                this.initStars();
+
+                // 5. Landscape
+                this.generateLandscape();
+            }
+
+            generateSkyPalette() {
+                let hue=this.config.skyHue;
+                if(hue===-1) hue=this.rng.range(215,260);
+                this.skyColors={
+                    top:`hsl(${hue}, 49%, 2%)`,
+                    mid:`hsl(${hue+7}, 48%, 4%)`,
+                    bottom:`hsl(${hue+18}, 42%, 9%)`
+                };
+                this.nebula=this.createNebula();
+            }
+
+            createNebula() {
+                const c=document.createElement('canvas');c.width=900;c.height=550;
+                const g=c.getContext('2d');const rand=new SeededRandom(this.config.seed+'_nebula');
+                // Fine dust lanes and subtle, layered interstellar emission.
+                const hues=[206,229,264,294,345];
+                for(let j=0;j<68;j++) {
+                    const x=rand.range(-80,980),y=rand.range(-50,600),r=rand.range(65,290);
+                    const hue=hues[Math.floor(rand.range(0,hues.length))];
+                    const grad=g.createRadialGradient(x,y,0,x,y,r);
+                    grad.addColorStop(0,`hsla(${hue},72%,54%,${rand.range(.015,.052)})`);
+                    grad.addColorStop(.38,`hsla(${hue},76%,40%,.016)`);
+                    grad.addColorStop(1,'rgba(0,0,0,0)');
+                    g.fillStyle=grad;g.fillRect(x-r,y-r,2*r,2*r);
+                }
+                return c;
+            }
+
+            generateSun() {
+                // 30% chance of sun, unless override
+                let hasSun = this.rng.next() > 0.7;
+                let intensity = this.config.sunIntensityOverride;
+                
+                if (intensity > -0.5) { // If manual set
+                    hasSun = intensity > 0;
+                } else {
+                    intensity = hasSun ? this.rng.range(0.3, 0.9) : 0;
+                }
+
+                if (!hasSun && intensity <= 0) return;
+
+                const typeRoll = this.rng.next();
+                let type = 'main'; // Yellow
+                let color = '255, 240, 200';
+                // A distant star subtends a small angle, even when intensely luminous.
+                let radius = this.rng.range(9, 19);
+                
+                if (typeRoll > 0.85) { type = 'red_giant'; color = '255, 133, 84'; radius = 29; intensity *= 0.6; }
+                else if (typeRoll > 0.7) { type = 'blue_dwarf'; color = '200, 230, 255'; radius = 12; intensity *= 1.2; }
+                else if (typeRoll > 0.6) { type = 'white_dwarf'; color = '255, 255, 255'; radius = 8; intensity *= 1.4; }
+
+                this.sun = {
+                    type, color, radius,
+                    intensity: Math.max(0, intensity),
+                    x: this.rng.range(this.width * 0.1, this.width * 0.9),
+                    y: this.rng.range(this.height * 0.1, this.height * 0.5)
+                };
+                this.sun.texture = this.createSolarDisk(this.sun);
+            }
+
+            createSolarDisk(sun) {
+                const size = 256, c = document.createElement('canvas');
+                c.width = c.height = size;
+                const ctx = c.getContext('2d');
+                const image = ctx.createImageData(size, size);
+                const rng = new SeededRandom(this.config.seed + '_solar_surface');
+                const grain = new Float32Array(64 * 64);
+                for(let i = 0; i < grain.length; i++) grain[i] = rng.next();
+                const parts = sun.color.split(',').map(Number);
+                for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+                    const dx = (x + .5 - size/2)/(size/2), dy = (y + .5 - size/2)/(size/2);
+                    const d = Math.hypot(dx,dy); if (d >= 1) continue;
+                    const n = grain[(Math.floor(y/4)*64 + Math.floor(x/4)) % grain.length];
+                    const ripple = Math.sin(x*.34 + Math.sin(y*.17)*2)*Math.sin(y*.29)*.035;
+                    const limb = .58 + .42*Math.pow(1-d*d,.4);
+                    const granulation = .91 + n*.14 + ripple;
+                    const i = (y*size+x)*4;
+                    image.data[i] = Math.min(255, parts[0]*limb*granulation);
+                    image.data[i+1] = Math.min(255, parts[1]*limb*granulation);
+                    image.data[i+2] = Math.min(255, parts[2]*limb*granulation);
+                    image.data[i+3] = Math.min(255, (1-d)*size*1.2);
+                }
+                ctx.putImageData(image,0,0);
+                return c;
+            }
+
+            drawSolarCorona(time) {
+                if (!this.sun) return;
+                const {x,y,radius,color,intensity,texture} = this.sun;
+                const ctx = this.ctx;
+                ctx.save(); ctx.globalCompositeOperation = 'screen';
+                const glow = ctx.createRadialGradient(x,y,radius*.35,x,y,radius*14);
+                glow.addColorStop(0,`rgba(${color},${.66*intensity})`);
+                glow.addColorStop(.09,`rgba(${color},${.28*intensity})`);
+                glow.addColorStop(.3,`rgba(${color},${.055*intensity})`);
+                glow.addColorStop(1,`rgba(${color},0)`);
+                ctx.fillStyle=glow;ctx.fillRect(x-radius*14,y-radius*14,radius*28,radius*28);
+                // Irregular coronal streamers instead of thick uniform spokes.
+                for(let i=0;i<72;i++) {
+                    const a=i*Math.PI*2/72;
+                    const variance=.55+.45*Math.sin(i*17.13+1.4)**2;
+                    const reach=radius*(2.1+variance*3.4);
+                    ctx.strokeStyle=`rgba(${color},${(.012+.026*variance)*intensity})`;
+                    ctx.lineWidth=.35+variance*.7;
+                    ctx.beginPath();ctx.moveTo(x+Math.cos(a)*radius*.85,y+Math.sin(a)*radius*.85);
+                    ctx.quadraticCurveTo(x+Math.cos(a+.065)*reach*.72,y+Math.sin(a+.065)*reach*.72,
+                        x+Math.cos(a+.09)*reach,y+Math.sin(a+.09)*reach);
+                    ctx.stroke();
+                }
+                const aura=ctx.createRadialGradient(x,y,radius*.7,x,y,radius*2.1);
+                aura.addColorStop(0,`rgba(${color},${intensity*.35})`);
+                aura.addColorStop(.5,`rgba(${color},${intensity*.10})`);
+                aura.addColorStop(1,`rgba(${color},0)`);
+                ctx.fillStyle=aura;ctx.fillRect(x-radius*2.1,y-radius*2.1,radius*4.2,radius*4.2);
+                ctx.restore();
+                ctx.drawImage(texture,x-radius,y-radius,radius*2,radius*2);
+                ctx.save();ctx.globalCompositeOperation='screen';
+                const glare=ctx.createRadialGradient(x,y,0,x,y,radius*1.5);
+                glare.addColorStop(0,`rgba(255,255,255,${.48*intensity})`);
+                glare.addColorStop(.5,`rgba(${color},${.12*intensity})`);
+                glare.addColorStop(1,'rgba(255,255,255,0)');
+                ctx.fillStyle=glare;ctx.fillRect(x-radius*1.5,y-radius*1.5,radius*3,radius*3);
+                ctx.restore();
+            }
+
+            drawBlackHole(time) {
+                // Invisible gravitational lens. It only modifies star coordinates
+                // during rendering; no black-hole artwork or overlay is drawn.
+                const lens = this.blackHole;
+                lens.strength += ((lens.active ? 1 : 0) - lens.strength) * .095;
+                lens.x += (lens.targetX - lens.x) * .17;
+                lens.y += (lens.targetY - lens.y) * .17;
+            }
+
+            generatePlanets() {
+                let count = this.config.maxPlanets;
+                if (count === -1) count = Math.floor(this.rng.range(0, 2.99)); // 0 to 2 by default
+
+                for (let i = 0; i < count; i++) {
+                    const r = this.rng.range(14, 57) * (this.config.planetVar + 0.2);
+                    const typeRoll = this.rng.next();
+                    let type = 'gas';
+                    let base = '#bba', band1 = '#aa9', band2 = '#998';
+                    let atmos = 'rgba(200,220,255,0.2)';
+                    
+                    if (typeRoll > 0.6) { // Rocky/Earth-like
+                        type = 'rocky';
+                        base = `hsl(${this.rng.range(0,360)}, 40%, 40%)`;
+                        band1 = `hsl(${this.rng.range(0,360)}, 30%, 30%)`;
+                        band2 = `hsl(${this.rng.range(0,360)}, 30%, 50%)`;
+                        atmos = `rgba(${this.rng.range(100,255)}, ${this.rng.range(100,255)}, 255, 0.4)`;
+                    }
+
+                    const config = {
+                        radius: r,
+                        type: type,
+                        baseColor: base, bandColor1: band1, bandColor2: band2,
+                        atmosColor: atmos,
+                        ringColor: `rgba(${this.rng.range(200,255)}, ${this.rng.range(200,255)}, 255, ${this.rng.range(0.3,0.8)})`,
+                        hasRings: this.rng.next() > 0.6,
+                        moons: this.rng.next() > 0.5 ? Math.floor(this.rng.range(1, 3)) : 0,
+                        phase: this.rng.range(0.1, 0.9)
+                    };
+
+                    const img = this.planetRenderer.generate(config, this.rng);
+                    
+                    this.planets.push({
+                        img: img,
+                        x: this.rng.range(this.width*0.1, this.width*0.9),
+                        y: this.rng.range(this.height*0.1, this.height*0.6),
+                        size: img.width,
+                        radius: config.radius
+                    });
+                }
+                
+                // Sort planets by size (simulate depth, smaller/further first)
+                this.planets.sort((a,b) => a.radius - b.radius);
+            }
+
+            initStars() {
+                this.activeStars = Math.min(this.config.starDensityMult * 3200, this.maxStars);
+                const starRng = new SeededRandom(this.config.seed + "_stars");
+                const maxRadius = Math.hypot(this.width, this.height) * 1.8;
+                
+                // Clustering parameters
+                const clusterScale = 0.002; // Scale of noise
+                const clusterThreshold = 1 - this.config.clusterFactor; 
+
+                for (let i = 0; i < this.activeStars; i++) {
+                    // 1. Position
+                    const r = Math.sqrt(starRng.next()) * maxRadius;
+                    const theta = starRng.next() * Math.PI * 2;
+                    
+                    // 2. Clustering check
+                    // We map polar (r, theta) to "space coordinates" for noise to get bands
+                    const sx = r * Math.cos(theta);
+                    const sy = r * Math.sin(theta);
+                    
+                    const noiseVal = starRng.noise(sx * clusterScale, sy * clusterScale); // 0-1 approx
+                    // If clustering is high, we reject stars in low noise areas
+                    // We bias random roll against noise value
+                    if (starRng.next() > (noiseVal + clusterThreshold)) {
+                        // Chance to skip this star to create voids
+                        // But we want *some* stars everywhere
+                        if(starRng.next() > 0.1) { // 10% chance to exist anyway (background stars)
+                            i--; continue; 
+                        }
+                    }
+
+                    // 3. Properties
+                    let size = 1.0;
+                    const sizeRoll = starRng.next();
+                    if (sizeRoll > 0.99) size = starRng.range(2, 3.5);
+                    else if (sizeRoll > 0.90) size = starRng.range(1.5, 2);
+                    else size = starRng.range(0.5, 1.5);
+
+                    const colorRoll = starRng.next();
+                    let rC, gC, bC;
+                    if (colorRoll > 0.92) { rC=255; gC=200; bC=150; } 
+                    else if (colorRoll > 0.84) { rC=150; gC=200; bC=255; }
+                    else if (colorRoll > 0.98) { rC=255; gC=100; bC=100; }
+                    else { rC=255; gC=255; bC=255; }
+
+                    const color = (255 << 24) | (bC << 16) | (gC << 8) | rC;
+
+                    this.starData[i * 5 + 0] = r;      
+                    this.starData[i * 5 + 1] = theta;  
+                    this.starData[i * 5 + 2] = size;   
+                    this.starData[i * 5 + 3] = starRng.next() * Math.PI * 2; 
+                    this.starColors[i] = color;
+                }
+            }
+
+            generateLandscape() {
+                const rand=new SeededRandom(this.config.seed+'_land');
+                this.landscapeCanvas.width=this.width;this.landscapeCanvas.height=this.height;
+                const ctx=this.landscapeCanvas.getContext('2d');
+                const w=this.width,h=this.height;
+                const noise=(x)=>{
+                    const i=Math.floor(x),t=x-i,s=t*t*(3-2*t);
+                    const hash=(k)=>{const n=Math.sin(k*127.1+19.7)*43758.5453;return n-Math.floor(n)};
+                    return hash(i)*(1-s)+hash(i+1)*s;
+                };
+                const terrain=(x,depth)=>h*(.80+depth*.13)+(noise(x*.0018+depth*27)-.5)*h*.10+(noise(x*.007+depth*73)-.5)*h*.027+(noise(x*.023+depth*9)-.5)*h*.009;
+                for(let layer=0;layer<4;layer++) {
+                    const d=layer/3;
+                    ctx.beginPath();ctx.moveTo(0,h);
+                    for(let x=0;x<=w;x+=2)ctx.lineTo(x,terrain(x,d));
+                    ctx.lineTo(w,h);ctx.closePath();
+                    ctx.fillStyle=['#101d31','#0b1425','#060d19','#02050a'][layer];ctx.fill();
+                    const count=Math.floor(w*(.045+d*.065)*this.config.treeDensity);
+                    const trees=[];
+                    for(let i=0;i<count;i++){
+                        const x=rand.range(-35,w+35),y=terrain(x,d);
+                        trees.push({x,y,h:(21+rand.range(0,55))*(.45+d*1.25),variation:rand.next()});
+                    }
+                    trees.sort((a,b)=>a.y-b.y);
+                    ctx.fillStyle=['#132239','#0c192b','#07101d','#02060b'][layer];
+                    ctx.strokeStyle=ctx.fillStyle;
+                    for(const tree of trees){
+                        const {x,y,variation}=tree,th=tree.h,ww=th*(.21+variation*.1);
+                        ctx.lineWidth=Math.max(.7,th*.023);
+                        ctx.beginPath();ctx.moveTo(x,y+4);ctx.lineTo(x,y-th);ctx.stroke();
+                        for(let k=0;k<12;k++){
+                            const t=k/12,yy=y-th*(.13+t*.83),span=ww*(1-t)*(.82+rand.next()*.25);
+                            ctx.lineWidth=Math.max(.7,th*.011);
+                            ctx.beginPath();ctx.moveTo(x,yy-th*.045);ctx.lineTo(x-span*.5,yy+th*.065);ctx.lineTo(x-span,yy+th*.11);ctx.moveTo(x,yy-th*.045);ctx.lineTo(x+span*.6,yy+th*.07);ctx.lineTo(x+span,yy+th*.11);ctx.stroke();
+                        }
+                    }
+                }
+            }
+
+            spawnShootingStar() {
+                if (Math.random() < this.config.cometChance) {
+                    this.shootingStars.push({
+                        x: Math.random() * this.width,
+                        y: Math.random() * (this.height * 0.4),
+                        len: 0,
+                        speed: 10 + Math.random() * 20,
+                        angle: Math.PI / 4 + (Math.random() - 0.5) * 0.5,
+                        life: 1.0,
+                        width: Math.random() * 2 + 1
+                    });
+                }
+            }
+
+            animate(timestamp) {
+                const dt = timestamp - this.lastTime;
+                this.lastTime = timestamp;
+                
+                // 1. Sky Gradient
+                const gradient = this.ctx.createLinearGradient(0, 0, 0, this.height);
+                let sunFactor = this.sun ? this.sun.intensity : 0;
+                
+                // If sun is up, sky gets brighter/bluer
+                if (this.sun) {
+                     // Simple check: Is sun "visible" on screen?
+                     // Actually, sunIntensity is global "daylight" factor here
+                }
+
+                gradient.addColorStop(0, this.skyColors.top);
+                gradient.addColorStop(0.5, this.skyColors.mid);
+                gradient.addColorStop(1, this.skyColors.bottom);
+                this.ctx.fillStyle = gradient;
+                this.ctx.fillRect(0, 0, this.width, this.height);
+                this.ctx.globalAlpha=.85;
+                this.ctx.drawImage(this.nebula,0,0,this.width,this.height);
+                this.ctx.globalAlpha=1;
+
+                // 2. Sun (Behind Stars? No, stars are distant. Sun is closer. 
+                // Wait, in visualization, Sun usually blocks stars behind it, but we are inside solar system.
+                // Stars are background. Sun is foreground object relative to stars.)
+                
+                // Actually, let's render Stars FIRST, then Sun, then Planets.
+                // Light pollution affects star alpha.
+                
+                const time = Date.now() * 0.002;
+                const rot = this.config.rotationSpeed;
+                const poleX = this.config.poleX;
+                const poleY = this.config.poleY;
+                const w = this.width;
+                const h = this.height;
+
+                // Update the invisible lens before the star layer is rendered.
+                this.drawBlackHole(time);
+
+                // Star Rendering
+                let starAlphaMult = 1.0;
+                if (this.sun) {
+                    // Decrease star visibility based on sun intensity
+                    starAlphaMult = Math.max(0, 1.0 - this.sun.intensity * 1.5);
+                }
+
+                if (starAlphaMult > 0.01) {
+                    for (let i = 0; i < this.activeStars; i++) {
+                        const off = i * 5;
+                        this.starData[off + 1] += rot; // Rotate
+                        
+                        const r = this.starData[off];
+                        const theta = this.starData[off + 1];
+                        
+                        let x = poleX + r * Math.cos(theta);
+                        let y = poleY + r * Math.sin(theta);
+
+                        // Bend star positions only. The celestial bodies, shooting
+                        // stars and landscape are rendered later and stay untouched.
+                        const lens = this.blackHole;
+                        let lensBrightening = 1;
+                        if (lens.strength > .004) {
+                            const dx = x - lens.x, dy = y - lens.y;
+                            const dist = Math.hypot(dx,dy);
+                            const influence = 178;
+                            if (dist > .1 && dist < influence) {
+                                const u = dist / influence;
+                                const falloff = Math.pow(1-u*u,2);
+                                const einstein = 32;
+                                const displacement = Math.min(24, einstein*einstein/(dist+20)) * falloff * lens.strength;
+                                x += dx / dist * displacement;
+                                y += dy / dist * displacement;
+                                lensBrightening += .22 * falloff * lens.strength;
+                            }
+                        }
+                        
+                        if (x < -2 || x > w + 2 || y < -2 || y > h + 2) continue;
+
+                        const size = this.starData[off + 2];
+                        const twinkle = this.starData[off + 3];
+                        
+                        // Twinkle
+                        let alpha = Math.min(1, (0.7 + 0.3 * Math.sin(time + twinkle)) * starAlphaMult * lensBrightening);
+                        
+                        const col = this.starColors[i];
+                        const rC = col & 0xFF;
+                        const gC = (col >> 8) & 0xFF;
+                        const bC = (col >> 16) & 0xFF;
+
+                        this.ctx.fillStyle = `rgba(${rC},${gC},${bC},${alpha})`;
+                        if (size > 2.2) {
+                            const halo=this.ctx.createRadialGradient(x,y,0,x,y,size*3.6);
+                            halo.addColorStop(0,`rgba(${rC},${gC},${bC},${alpha*.6})`);
+                            halo.addColorStop(1,`rgba(${rC},${gC},${bC},0)`);
+                            this.ctx.fillStyle=halo;this.ctx.fillRect(x-size*3.6,y-size*3.6,size*7.2,size*7.2);
+                        }
+                        this.ctx.fillStyle=`rgba(${rC},${gC},${bC},${alpha*.85})`;
+                        this.ctx.beginPath();this.ctx.arc(x,y,Math.max(.3,size*.44),0,Math.PI*2);this.ctx.fill();
+                    }
+                }
+
+                // 3. Draw Sun
+                if (this.sun) {
+                    this.drawSolarCorona(time);
+                }
+
+                // 4. Draw Planets
+                for (let p of this.planets) {
+                    const cx = p.x;
+                    const cy = p.y;
+                    // Check bounds loosely
+                    if (cx < -p.size || cx > w + p.size || cy < -p.size || cy > h + p.size) continue;
+                    
+                    this.ctx.drawImage(p.img, cx - p.size/2, cy - p.size/2);
+                }
+
+
+                // 5. Shooting Stars
+                this.spawnShootingStar();
+                for (let i = this.shootingStars.length - 1; i >= 0; i--) {
+                    const s = this.shootingStars[i];
+                    const tailX = s.x - Math.cos(s.angle) * s.len;
+                    const tailY = s.y - Math.sin(s.angle) * s.len;
+                    
+                    const grad = this.ctx.createLinearGradient(s.x, s.y, tailX, tailY);
+                    grad.addColorStop(0, `rgba(255,255,255,${s.life})`);
+                    grad.addColorStop(1, `rgba(255,255,255,0)`);
+                    this.ctx.strokeStyle = grad;
+                    this.ctx.lineWidth = s.width;
+                    this.ctx.lineCap = 'round';
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(s.x, s.y);
+                    this.ctx.lineTo(tailX, tailY);
+                    this.ctx.stroke();
+                    
+                    s.x += Math.cos(s.angle) * s.speed;
+                    s.y += Math.sin(s.angle) * s.speed;
+                    s.len += 4;
+                    if(s.len > 200) s.len = 200; 
+                    s.life -= 0.015;
+                    
+                    if (s.life <= 0 || s.x > w || s.y > h) this.shootingStars.splice(i, 1);
+                }
+
+                // 6. Landscape
+                this.ctx.drawImage(this.landscapeCanvas, 0, 0);
+
+                // 7. Atmos Overlay
+                if (this.config.glowIntensity > 0) {
+                    const atmoH = this.height * 0.4;
+                    const ag = this.ctx.createLinearGradient(0, this.height-atmoH, 0, this.height);
+                    ag.addColorStop(0, 'rgba(0,0,0,0)');
+                    ag.addColorStop(1, `rgba(28, 43, 71, ${0.23 * this.config.glowIntensity})`);
+                    this.ctx.fillStyle = ag;
+                    this.ctx.fillRect(0, this.height-atmoH, this.width, atmoH);
+                }
+
+                this.ctx.fillStyle = '#fff';
+                // FPS Update
+                if (Math.floor(timestamp/450) !== Math.floor((timestamp-dt)/450)) this.fpsDisplay.innerText = `FPS: ${Math.round(1000/dt)}`;
+
+                requestAnimationFrame(this.animate);
+            }
+        }
+
+/* Starlight Observatory v3 — procedural astronomy and camera extensions.
+   All assets are generated locally; no external scripts, textures or images. */
+(() => {
+    const TAU = Math.PI * 2;
+    const clamp = (v, lo=0, hi=1) => Math.max(lo, Math.min(hi, v));
+    const lerp = (a,b,t) => a+(b-a)*t;
+    const smooth = t => t*t*(3-2*t);
+    const makeCanvas = (w,h) => {const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
+    const hash = (x,y,s=0) => {let k=Math.sin(x*127.1+y*311.7+s*74.7)*43758.5453123;return k-Math.floor(k);};
+    const noise = (x,y,s=0) => {
+        const ix=Math.floor(x),iy=Math.floor(y),u=smooth(x-ix),v=smooth(y-iy);
+        return lerp(lerp(hash(ix,iy,s),hash(ix+1,iy,s),u),
+                    lerp(hash(ix,iy+1,s),hash(ix+1,iy+1,s),u),v);
+    };
+    const fbm = (x,y,s=0) => {
+        let total=0,amp=.52;
+        for(let i=0;i<4;i++){total+=noise(x,y,s+i*13)*amp;x*=2.02;y*=2.02;amp*=.49;}
+        return total;
+    };
+    const rgbTemp = k => {
+        const t=k/100;let r,g,b;
+        if(t<=66){r=255;g=99.47*Math.log(t)-161.12;b=t<=19?0:138.52*Math.log(t-10)-305.04;}
+        else {r=329.7*Math.pow(t-60,-.1332);g=288.12*Math.pow(t-60,-.0755);b=255;}
+        return [clamp(r,0,255)|0,clamp(g,0,255)|0,clamp(b,0,255)|0];
+    };
+
+    // Controls are appended to the existing panel. Existing controls and handlers remain intact.
+    const originalBind = CelestialEngine.prototype.bindUI;
+    CelestialEngine.prototype.bindUI = function() {
+        this.extra = {
+            galaxy: .95, aurora: .52, moon: true, twilight: .12,
+            clouds: .18, weatherSpeed: .35, deepSky: .8, meteors: 1,
+            iso: 800, aperture: 2.8, exposure: 0, tracking: false,
+            frame: 0, time: 0, captureActive: false, captureElapsed: 0,
+        };
+        const panel=document.getElementById('settings-content');
+        const group = (label,id,min,max,step,value,readout) =>
+            `<div class="control-group"><label>${label} <span id="read-${id}" class="value-display">${readout}</span></label>`+
+            `<input type="range" id="extra-${id}" min="${min}" max="${max}" step="${step}" value="${value}"></div>`;
+        panel.insertAdjacentHTML('beforeend', `
+            <div class="section-title">Galactic & Atmospheric Detail</div>
+            ${group('Milky Way Visibility','galaxy',0,1.5,.05,.95,'95%')}
+            ${group('Aurora Activity','aurora',0,1.5,.05,.52,'52%')}
+            ${group('Twilight / Solar Elevation','twilight',0,1,.01,.12,'12%')}
+            ${group('Cloud Coverage','clouds',0,1,.05,.18,'18%')}
+            ${group('Wind Speed','weatherSpeed',0,2,.1,.35,'0.35×')}
+            ${group('Deep-Sky Visibility','deepSky',0,1.5,.05,.8,'80%')}
+            ${group('Meteor Activity','meteors',0,5,.1,1,'1×')}
+            <div class="control-group"><label for="extra-moon">Moon & Eclipses</label>
+              <input id="extra-moon" type="checkbox" checked style="width:auto;accent-color:#9ab9ec"></div>
+            <div class="section-title">Astrophotography Camera</div>
+            ${group('ISO Sensitivity','iso',100,6400,100,800,'800')}
+            ${group('Aperture (f-number)','aperture',1.4,8,.2,2.8,'f/2.8')}
+            ${group('Long Exposure / Trails','exposure',0,60,1,0,'Off')}
+            <div class="control-group"><label for="extra-tracking">Equatorial Tracking</label>
+              <input id="extra-tracking" type="checkbox" style="width:auto;accent-color:#9ab9ec"></div>
+            <button id="save-photo" type="button" style="width:100%;padding:11px;border:1px solid #647a9e;background:#1d2d44;color:#edf5ff;border-radius:6px;cursor:pointer;letter-spacing:.07em">CAPTURE SKY AS PNG</button>
+            <div style="font-size:10px;line-height:1.5;color:#8da1bd;margin-top:8px">Procedural optical simulation. Longer exposure accumulates star trails; tracking keeps stars sharp.</div>
+        `);
+        const ui = originalBind.call(this);
+        const updates=['galaxy','aurora','twilight','clouds','weatherSpeed','deepSky','meteors','iso','aperture','exposure'];
+        for(const key of updates) {
+            const el=document.getElementById('extra-'+key);
+            const display=document.getElementById('read-'+key);
+            el.addEventListener('input',()=>{
+                const val=+el.value;
+                this.extra[key]=val;
+                display.textContent=key==='iso'?String(val):key==='aperture'?'f/'+val.toFixed(1):key==='exposure'?(val?val+' s':'Off'):
+                    key==='weatherSpeed'?val.toFixed(1)+'×':key==='meteors'?val.toFixed(1)+'×':Math.round(val*100)+'%';
+                if(key==='exposure') this.clearExposure();
+                if(key==='clouds') this.cloudFrame=0;
+            });
+        }
+        for(const key of ['moon','tracking']) {
+            document.getElementById('extra-'+key).addEventListener('change',e=>{
+                this.extra[key]=e.target.checked;
+                if(key==='tracking')this.clearExposure();
+            });
+        }
+        document.getElementById('save-photo').addEventListener('click',()=>{
+            const a=document.createElement('a');
+            a.download='starlight-'+this.config.seed.replace(/[^\w-]/g,'_')+'.png';
+            a.href=this.canvas.toDataURL('image/png');a.click();
+        });
+        return ui;
+    };
+
+    CelestialEngine.prototype.clearExposure = function(){
+        if(this.trails) this.trails.getContext('2d').clearRect(0,0,this.width,this.height);
+    };
+
+    const originalResize=CelestialEngine.prototype.resize;
+    CelestialEngine.prototype.resize=function(){
+        originalResize.call(this);
+        this.trails=makeCanvas(this.width,this.height);
+        // Quarter-resolution cloud field keeps turbulent noise inexpensive.
+        this.cloudLayer=makeCanvas(256,144);
+    };
+
+    const originalRegen=CelestialEngine.prototype.regenerateUniverse;
+    CelestialEngine.prototype.regenerateUniverse=function(){
+        originalRegen.call(this);
+        this.extra.time=0;
+        this.galacticMap=this.makeGalacticMap();
+        this.deepObjects=this.makeDeepSkyObjects();
+        this.moonBody=this.makeMoon();
+        this.auroraPaths=this.makeAuroraPaths();
+        this.meteorParticles=[];
+        this.cloudFrame=0;
+        this.clearExposure();
+    };
+
+    const originalStars=CelestialEngine.prototype.initStars;
+    CelestialEngine.prototype.initStars=function(){
+        originalStars.call(this);
+        const rng=new SeededRandom(this.config.seed+'_spectra');
+        this.starMagnitudes=new Float32Array(this.activeStars);
+        this.starAtmospheres=new Float32Array(this.activeStars);
+        for(let i=0;i<this.activeStars;i++){
+            const r=rng.next();
+            // Approximate visible apparent brightness distribution.
+            const magnitude = Math.pow(r,3.4);
+            const spectral=rng.next();
+            const kelvin=spectral<.08?rng.range(2500,3900):spectral<.41?rng.range(3900,5500):
+                spectral<.87?rng.range(5500,8000):rng.range(8000,17000);
+            const [red,green,blue]=rgbTemp(kelvin);
+            this.starColors[i]=(255<<24)|(blue<<16)|(green<<8)|red;
+            this.starMagnitudes[i]=magnitude;
+            this.starAtmospheres[i]=rng.range(.4,1.4);
+            this.starData[i*5+2]=.45+2.35*Math.pow(magnitude,2);
+        }
+    };
+
+    CelestialEngine.prototype.makeGalacticMap=function(){
+        const W=560,H=350,c=makeCanvas(W,H),ctx=c.getContext('2d');
+        const image=ctx.createImageData(W,H),data=image.data;
+        const seed=this.config.seed.split('').reduce((a,ch)=>a+ch.charCodeAt(0),0);
+        for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+            const nx=(x-W/2)/W,ny=(y-H/2)/H;
+            const warped = ny + .16*Math.sin(nx*6+.7) + .075*(fbm(nx*8,ny*8,seed)-.5);
+            const width=.095+.045*fbm(nx*6,ny*6,seed+7);
+            const band=Math.exp(-Math.pow(warped/width,2));
+            const detail=fbm(nx*15,ny*14,seed+23);
+            const fine=fbm(nx*43,ny*46,seed+31);
+            const laneDist=warped + .02*Math.sin(nx*21)+.012*(detail-.5);
+            const dust=Math.exp(-Math.pow((laneDist+.015)/.019,2))*(.45+.55*detail);
+            const clouds=Math.max(0,band*(.23+.85*detail+.3*fine)-dust*.68);
+            const core=Math.exp(-(nx*nx/.036+warped*warped/.006))*.36;
+            const v=clamp(clouds+core)*.8;
+            const i=(y*W+x)*4;
+            data[i]=Math.round(168+77*core+38*fine);
+            data[i+1]=Math.round(173+58*core+44*detail);
+            data[i+2]=Math.round(215+35*core+30*fine);
+            data[i+3]=Math.round(clamp(v*.70)*255);
+        }
+        ctx.putImageData(image,0,0);
+        const rng=new SeededRandom(this.config.seed+'_galaxy_grains');
+        for(let i=0;i<12000;i++){
+            const x=rng.range(0,W),nx=(x-W/2)/W;
+            const y=H/2-H*.16*Math.sin(nx*6+.7)+rng.range(-145,145);
+            const n=Math.exp(-Math.pow((y-H/2+H*.16*Math.sin(nx*6+.7))/(H*.095),2));
+            if(rng.next()>n*.65)continue;
+            ctx.fillStyle=`rgba(225,229,255,${rng.range(.08,.5)})`;
+            ctx.fillRect(x,y,rng.range(.35,1.25),rng.range(.35,1.25));
+        }
+        return c;
+    };
+
+    CelestialEngine.prototype.makeDeepSkyObjects=function(){
+        const rng=new SeededRandom(this.config.seed+'_deep_sky');
+        const objects=[];
+        for(let i=0;i<19;i++){
+            const type=i%4;
+            const canvas=makeCanvas(210,210),ctx=canvas.getContext('2d');
+            const palette=type===0?[92,163,231]:type===1?[228,95,145]:type===2?[232,195,125]:[135,187,239];
+            ctx.save();ctx.translate(105,105);
+            if(type===0||type===1){
+                for(let layer=0;layer<16;layer++){
+                    const a=rng.range(0,TAU),x=Math.cos(a)*rng.range(0,37),y=Math.sin(a)*rng.range(0,37);
+                    const rr=rng.range(24,85),g=ctx.createRadialGradient(x,y,0,x,y,rr);
+                    g.addColorStop(0,`rgba(${palette.join(',')},${rng.range(.023,.082)})`);
+                    g.addColorStop(1,'rgba(0,0,0,0)');
+                    ctx.fillStyle=g;ctx.fillRect(x-rr,y-rr,rr*2,rr*2);
+                }
+            }else if(type===2){
+                ctx.rotate(rng.range(0,TAU));ctx.scale(1,.45);
+                for(let j=0;j<1500;j++){
+                    const a=rng.range(0,TAU),r=Math.pow(rng.next(),.5)*85;
+                    const arm=Math.sin(a*2-r*.11)*.5+.5;
+                    ctx.fillStyle=`rgba(${palette.join(',')},${rng.range(.03,.24)*arm})`;
+                    ctx.fillRect(Math.cos(a)*r,Math.sin(a)*r,1,1);
+                }
+            }else{
+                for(let j=0;j<160;j++){
+                    const a=rng.range(0,TAU),r=Math.sqrt(rng.next())*70;
+                    ctx.fillStyle=`rgba(230,233,255,${rng.range(.12,.7)})`;
+                    ctx.fillRect(Math.cos(a)*r,Math.sin(a)*r,1.2,1.2);
+                }
+            }
+            ctx.restore();
+            objects.push({x:rng.range(.07,.93),y:rng.range(.08,.65),size:rng.range(45,145),canvas,phase:rng.range(0,TAU)});
+        }
+        return objects;
+    };
+
+    CelestialEngine.prototype.makeMoon=function(){
+        const size=208,tex=makeCanvas(size,size),ctx=tex.getContext('2d'),im=ctx.createImageData(size,size);
+        const seed=this.config.seed.length;
+        for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+            const nx=(x-size/2)/(size/2),ny=(y-size/2)/(size/2),r=nx*nx+ny*ny;
+            if(r>=1)continue;
+            const n=fbm(x*.025,y*.025,seed),m=fbm(x*.085,y*.085,seed+80);
+            const maria=Math.max(0,.6-n)*.8;
+            let color=(150+n*80+m*35-maria*105)*(.65+.35*Math.sqrt(1-r));
+            // Small crater rims on the lunar regolith.
+            const c=noise(x*.19,y*.19,seed+19);
+            color+=c>.72?(c-.72)*105:0;
+            const i=(y*size+x)*4;
+            im.data[i]=color;im.data[i+1]=color*.98;im.data[i+2]=color*.94;
+            im.data[i+3]=clamp((1-Math.sqrt(r))*size/2)*255;
+        }
+        ctx.putImageData(im,0,0);
+        return {texture:tex,phase:Math.abs(hash(seed,11))*TAU,orbitalPhase:hash(seed,45)*TAU};
+    };
+
+    CelestialEngine.prototype.makeAuroraPaths=function(){
+        const rng=new SeededRandom(this.config.seed+'_aurora');
+        return Array.from({length:5},(_,i)=>({offset:rng.range(-1,1),phase:rng.range(0,TAU),
+            width:rng.range(.42,.79),height:rng.range(.20,.52),hue:i%3===0?270:146}));
+    };
+
+    CelestialEngine.prototype.drawAtmosphere=function() {
+        const e=this.extra, ctx=this.ctx,w=this.width,h=this.height;
+        // Blue-hour/astronomical-twilight approximation with a light horizon.
+        const solar = clamp(e.twilight + (this.sun ? this.sun.intensity*.42 : 0));
+        const g=ctx.createLinearGradient(0,0,0,h);
+        const upper=solar*.22,lower=solar*.75;
+        g.addColorStop(0,`rgb(${Math.round(2+upper*35)},${Math.round(5+upper*49)},${Math.round(13+upper*67)})`);
+        g.addColorStop(.47,`rgb(${Math.round(4+solar*22)},${Math.round(9+solar*36)},${Math.round(21+solar*69)})`);
+        g.addColorStop(.78,`rgb(${Math.round(11+lower*71)},${Math.round(16+lower*58)},${Math.round(32+lower*66)})`);
+        g.addColorStop(1,`rgb(${Math.round(14+lower*127)},${Math.round(21+lower*89)},${Math.round(36+lower*67)})`);
+        ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+        const air=ctx.createLinearGradient(0,h*.52,0,h);
+        air.addColorStop(0,'rgba(38,70,125,0)');
+        air.addColorStop(1,`rgba(73,102,160,${.10+this.config.glowIntensity*.09})`);
+        ctx.fillStyle=air;ctx.fillRect(0,h*.52,w,h*.48);
+        return clamp(1-solar*1.9,.05,1);
+    };
+
+    CelestialEngine.prototype.drawGalaxy=function(visibility,time) {
+        const e=this.extra, ctx=this.ctx,w=this.width,h=this.height;
+        if(e.galaxy<=0)return;
+        ctx.save();ctx.globalAlpha=visibility*e.galaxy*.77;
+        ctx.translate(w/2,h*.37);
+        ctx.rotate(Math.sin(time*.000015)*.045);
+        ctx.drawImage(this.galacticMap,-w*.66,-h*.53,w*1.32,h*1.05);
+        ctx.restore();
+    };
+
+    CelestialEngine.prototype.drawStarsNatural=function(visibility,time,dt) {
+        const ctx=this.ctx,w=this.width,h=this.height,e=this.extra;
+        const cameraGain=clamp(Math.sqrt(e.iso/800)*(2.8/e.aperture),.3,4);
+        const rotating=this.config.rotationSpeed*Math.min(dt/16.67,2.5);
+        const poleX=this.config.poleX,poleY=this.config.poleY;
+        const lens=this.blackHole;
+        const trails=this.trails?.getContext('2d');
+        if(trails && e.exposure>0) {
+            trails.globalCompositeOperation='destination-out';
+            trails.fillStyle=`rgba(0,0,0,${clamp(dt/(e.exposure*1000),.001,.25)})`;
+            trails.fillRect(0,0,w,h);
+            trails.globalCompositeOperation='source-over';
+        }
+        ctx.save();ctx.globalCompositeOperation='screen';
+        for(let i=0;i<this.activeStars;i++) {
+            const off=i*5;
+            if(!e.tracking)this.starData[off+1]+=rotating;
+            const r=this.starData[off],a=this.starData[off+1];
+            let x=poleX+Math.cos(a)*r,y=poleY+Math.sin(a)*r;
+            if(lens.strength>.004){
+                const dx=x-lens.x,dy=y-lens.y,dist=Math.hypot(dx,dy);
+                if(dist>1&&dist<180){const f=(1-(dist/180)**2)**2;
+                    const d=Math.min(24,1024/(dist+20))*f*lens.strength;
+                    x+=dx/dist*d;y+=dy/dist*d;}
+            }
+            if(x<-6||x>w+6||y<-6||y>h+6)continue;
+            const magnitude=this.starMagnitudes[i];
+            const atten=clamp(1.15-y/h*.7,.15,1);
+            const atmospheric=Math.sin(time*.0014*this.starAtmospheres[i]+this.starData[off+3]);
+            const twinkle=.92+.08*atmospheric*(1-atten*.55);
+            const brightness=clamp((.12+magnitude*1.15)*visibility*cameraGain*twinkle*atten);
+            if(brightness<.015)continue;
+            const col=this.starColors[i];
+            const rc=col&255,gc=(col>>8)&255,bc=(col>>16)&255;
+            const size=this.starData[off+2]*Math.sqrt(cameraGain)*.65;
+            ctx.fillStyle=`rgba(${rc},${gc},${bc},${brightness})`;
+            if(size<1.05)ctx.fillRect(x,y,Math.max(.55,size),Math.max(.55,size));
+            else{ctx.beginPath();ctx.arc(x,y,size*.5,0,TAU);ctx.fill();}
+            if(magnitude>.985&&i%2===0){
+                ctx.fillStyle=`rgba(${rc},${gc},${bc},${brightness*.07})`;
+                ctx.beginPath();ctx.arc(x,y,size*3.3,0,TAU);ctx.fill();
+            }
+            if(trails && e.exposure>0){
+                trails.fillStyle=`rgba(${rc},${gc},${bc},${clamp(brightness*.25,.01,.25)})`;
+                trails.fillRect(x,y,Math.max(1,size),Math.max(1,size));
+            }
+        }
+        ctx.restore();
+        if(trails&&e.exposure>0){ctx.save();ctx.globalCompositeOperation='screen';
+            ctx.globalAlpha=.75;ctx.drawImage(this.trails,0,0);ctx.restore();}
+    };
+
+    CelestialEngine.prototype.drawDeepSky=function(visibility,time){
+        const ctx=this.ctx,e=this.extra;
+        if(e.deepSky<=0)return;
+        ctx.save();ctx.globalCompositeOperation='screen';
+        ctx.globalAlpha=visibility*e.deepSky*.55;
+        for(const o of this.deepObjects){
+            const x=o.x*this.width,y=o.y*this.height;
+            const s=o.size*(.96+.04*Math.sin(time*.0001+o.phase));
+            ctx.drawImage(o.canvas,x-s/2,y-s/2,s,s);
+        }
+        ctx.restore();
+    };
+
+    CelestialEngine.prototype.drawMoonNatural=function(time){
+        const e=this.extra,moon=this.moonBody;
+        if(!e.moon||!moon)return;
+        const w=this.width,h=this.height,ctx=this.ctx;
+        // Slowly changing sidereal orbit and phase; no frame-to-frame spawn/despawn.
+        const orbit=moon.orbitalPhase+time*.000004;
+        const phase=(moon.phase+time*.000001)%TAU;
+        const x=w*(.46+.36*Math.cos(orbit)),y=h*(.20+.15*Math.sin(orbit));
+        const radius=Math.min(w,h)*.032;
+        ctx.save();ctx.translate(x,y);
+        const size=radius*2;
+        ctx.beginPath();ctx.arc(0,0,radius,0,TAU);ctx.clip();
+        ctx.drawImage(moon.texture,-radius,-radius,size,size);
+        // Illuminated lunar hemisphere: terminator moves across a circular disk.
+        const illumination=(1-Math.cos(phase))*.5;
+        const waxing=Math.sin(phase)>=0;
+        ctx.fillStyle='rgba(2,7,18,.94)';
+        ctx.beginPath();
+        const steps=100;
+        for(let j=0;j<=steps;j++){
+            const yy=-radius+j/steps*size;
+            const dx=Math.sqrt(Math.max(0,radius*radius-yy*yy));
+            const edge=(1-2*illumination)*dx;
+            if(j===0)ctx.moveTo(waxing?-dx:edge,yy);
+            else ctx.lineTo(waxing?-dx:edge,yy);
+        }
+        for(let j=steps;j>=0;j--){
+            const yy=-radius+j/steps*size;
+            const dx=Math.sqrt(Math.max(0,radius*radius-yy*yy));
+            const edge=(1-2*illumination)*dx;
+            ctx.lineTo(waxing?edge:dx,yy);
+        }
+        ctx.closePath();ctx.fill();
+        ctx.restore();
+        // Eclipse alignment: only when the two disks overlap AND phase is new.
+        if(this.sun&&illumination<.09){
+            const dist=Math.hypot(x-this.sun.x,y-this.sun.y);
+            if(dist<this.sun.radius+radius) {
+                const halo=ctx.createRadialGradient(x,y,radius*.95,x,y,radius*2.6);
+                halo.addColorStop(0,'rgba(255,230,185,.22)');
+                halo.addColorStop(1,'rgba(255,240,210,0)');
+                ctx.fillStyle=halo;ctx.fillRect(x-radius*2.6,y-radius*2.6,radius*5.2,radius*5.2);
+            }
+        }
+    };
+
+    CelestialEngine.prototype.drawAurora=function(time,visibility){
+        const e=this.extra,ctx=this.ctx,w=this.width,h=this.height;
+        const strength=e.aurora*visibility*(1-e.clouds*.5);
+        if(strength<.01)return;
+        ctx.save();ctx.globalCompositeOperation='screen';
+        for(const path of this.auroraPaths){
+            const startX=w*(.5+path.offset*.4),spread=w*path.width;
+            const topY=h*(.14+Math.sin(path.phase)*.07),bottomY=topY+h*path.height;
+            const steps=64;
+            for(let j=0;j<steps;j++){
+                const t=j/(steps-1),x=startX+(t-.5)*spread;
+                const wave=Math.sin(t*11+time*.00028+path.phase)*24+
+                    Math.sin(t*26-time*.00019+path.phase)*9;
+                const height=bottomY-topY+Math.sin(t*8+time*.00011)*20;
+                const fade=Math.sin(Math.PI*t)**2;
+                const hue=path.hue+Math.sin(t*5+time*.0001)*15;
+                const alpha=strength*(.007+.035*fade)*(1+Math.sin(t*13-time*.00023)**2);
+                const g=ctx.createLinearGradient(x,topY+wave,x,topY+wave+height);
+                g.addColorStop(0,`hsla(${hue},95%,64%,0)`);
+                g.addColorStop(.12,`hsla(${hue},92%,61%,${alpha*.55})`);
+                g.addColorStop(.58,`hsla(${hue},85%,56%,${alpha})`);
+                g.addColorStop(1,`hsla(${hue},83%,45%,0)`);
+                ctx.strokeStyle=g;ctx.lineWidth=spread/steps*1.7;
+                ctx.beginPath();ctx.moveTo(x,topY+wave);ctx.lineTo(x,topY+wave+height);ctx.stroke();
+            }
+        }
+        ctx.restore();
+    };
+
+    CelestialEngine.prototype.drawClouds=function(time,dt){
+        const e=this.extra,ctx=this.ctx,w=this.width,h=this.height;
+        if(e.clouds<.01)return;
+        const c=this.cloudLayer,cctx=c.getContext('2d'),cw=c.width,ch=c.height;
+        // Generate once per seed and drift the field using inexpensive transforms.
+        if(!this.cloudFrame){
+            this.cloudFrame=1;
+            const img=cctx.createImageData(cw,ch);
+            const wind=time*.000003*e.weatherSpeed;
+            for(let y=0;y<ch;y++)for(let x=0;x<cw;x++){
+                const ny=y/ch,nx=x/cw;
+                const n=fbm(nx*5+wind,ny*5+Math.sin(nx*2)*.2,47);
+                const wisps=fbm(nx*12-wind*.4,ny*9,71);
+                const density=clamp((n*.75+wisps*.25-(.69-e.clouds*.2))*5.6);
+                const fade=Math.sin(Math.PI*clamp(ny))**.6;
+                const i=(y*cw+x)*4;
+                img.data[i]=57+ny*18;
+                img.data[i+1]=70+ny*21;
+                img.data[i+2]=91+ny*25;
+                img.data[i+3]=Math.round(density*fade*170);
+            }
+            cctx.putImageData(img,0,0);
+        }
+        ctx.save();ctx.globalAlpha=clamp(e.clouds*1.4);
+        const drift=Math.sin(time*.000025*e.weatherSpeed)*w*.045;
+        ctx.drawImage(c,drift-w*.05,0,w*1.1,h*.88);
+        ctx.restore();
+    };
+
+    CelestialEngine.prototype.drawMeteors=function(time,dt){
+        const e=this.extra,ctx=this.ctx,w=this.width,h=this.height;
+        const chance=(this.config.cometChance+e.meteors*.003)*dt/16.7;
+        if(Math.random()<chance&&this.meteorParticles.length<24){
+            // Meteors in one shower share a radiant; speeds and brightness vary.
+            const radiantX=w*.31,radiantY=-h*.16;
+            const x=Math.random()*w,y=Math.random()*h*.65;
+            const a=Math.atan2(y-radiantY,x-radiantX)+(.5-Math.random())*.18;
+            const speed=8+Math.random()*25;
+            this.meteorParticles.push({x,y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,
+                age:0,life:16+Math.random()*42,brightness:.35+Math.random()*.65,
+                fragments:Math.random()<.12,trail:[]});
+        }
+        ctx.save();ctx.globalCompositeOperation='screen';
+        for(let i=this.meteorParticles.length-1;i>=0;i--){
+            const m=this.meteorParticles[i];
+            const step=Math.min(dt/16.7,3);
+            m.x+=m.vx*step;m.y+=m.vy*step;m.age+=step;
+            m.trail.unshift({x:m.x,y:m.y});if(m.trail.length>20)m.trail.pop();
+            const fade=Math.sin(Math.PI*clamp(m.age/m.life))**.6*m.brightness;
+            for(let j=1;j<m.trail.length;j++){
+                const p=m.trail[j-1],q=m.trail[j],t=j/m.trail.length;
+                ctx.strokeStyle=`rgba(${255},${Math.round(230-t*60)},${Math.round(185-t*80)},${fade*(1-t)**2})`;
+                ctx.lineWidth=(1-t)*2.2+.25;
+                ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();
+            }
+            if(m.fragments&&m.age>m.life*.6&&m.age<m.life*.8){
+                for(let j=0;j<3;j++){
+                    ctx.fillStyle=`rgba(255,184,107,${fade*.4})`;
+                    ctx.fillRect(m.x-j*6,m.y+j*4,1.3,1.3);
+                }
+            }
+            if(m.age>m.life||m.x>w+100||m.y>h+100)this.meteorParticles.splice(i,1);
+        }
+        ctx.restore();
+    };
+
+    CelestialEngine.prototype.drawForeground=function(time){
+        const ctx=this.ctx,w=this.width,h=this.height;
+        // Multi-depth fixed terrain, with barely perceptible parallax.
+        const dx=Math.sin(time*.000018)*2.6;
+        ctx.drawImage(this.landscapeCanvas,dx-3,0,w+6,h);
+        const mist=ctx.createLinearGradient(0,h*.69,0,h*.96);
+        mist.addColorStop(0,'rgba(124,159,190,0)');
+        mist.addColorStop(.55,`rgba(93,120,155,${.032+this.extra.clouds*.045})`);
+        mist.addColorStop(1,'rgba(15,25,49,0)');
+        ctx.fillStyle=mist;ctx.fillRect(0,h*.69,w,h*.27);
+    };
+
+    CelestialEngine.prototype.drawSensorNoise=function(time){
+        const iso=this.extra.iso,ctx=this.ctx;
+        if(iso<1600)return;
+        const amount=Math.floor((iso-800)/5),alpha=clamp((iso-800)/60000,0,.11);
+        ctx.save();
+        for(let i=0;i<amount;i++){
+            const x=Math.random()*this.width,y=Math.random()*this.height;
+            ctx.fillStyle=`rgba(191,211,245,${alpha*Math.random()})`;
+            ctx.fillRect(x,y,1,1);
+        }
+        ctx.restore();
+    };
+
+    CelestialEngine.prototype.animate=function(timestamp){
+        const dt=Math.min(55,Math.max(1,timestamp-(this.lastTime||timestamp-16.7)));
+        this.lastTime=timestamp;
+        if(!this.extra||!this.galacticMap){requestAnimationFrame(this.animate);return;}
+        this.extra.time+=dt;
+        const time=this.extra.time;
+        // Keep all layers separate: cursor lensing is applied only within stars.
+        const visibility=this.drawAtmosphere();
+        this.drawGalaxy(visibility,time);
+        this.drawDeepSky(visibility,time);
+        this.drawBlackHole(time);
+        this.drawStarsNatural(visibility,time,dt);
+        this.drawAurora(time,visibility);
+        if(this.sun)this.drawSolarCorona(time*.002);
+        this.drawMoonNatural(time);
+        for(const planet of this.planets){
+            const {x,y,img,size}=planet;
+            if(x+size/2>=0&&x-size/2<=this.width&&y+size/2>=0&&y-size/2<=this.height)
+                this.ctx.drawImage(img,x-size/2,y-size/2);
+        }
+        this.drawMeteors(time,dt);
+        this.drawClouds(time,dt);
+        this.drawForeground(time);
+        this.drawSensorNoise(time);
+        if(Math.floor(timestamp/500)!==Math.floor((timestamp-dt)/500))
+            this.fpsDisplay.textContent='FPS: '+Math.round(1000/dt);
+        requestAnimationFrame(this.animate);
+    };
+})();
+
+
+        window.addEventListener('load', () => new CelestialEngine());
+    </script>
+</body>
